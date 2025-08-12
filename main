@@ -1,0 +1,110 @@
+import pandas as pd
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler, LabelEncoder
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.metrics import confusion_matrix, accuracy_score
+from sklearn.decomposition import PCA
+
+# Load the dataset
+df = pd.read_csv("Iris.csv")
+
+# Display basic information about the dataset
+print("Initial Data Info:")
+df.info()
+
+# Display the first few rows of the dataset
+print("\nFirst 5 rows of the data:")
+print(df.head())
+
+# Drop the 'Id' column as it's not a feature
+df = df.drop(columns=['Id'])
+
+# Separate features (X) and target (y)
+X = df.drop(columns=['Species'])
+y = df['Species']
+
+# Encode the target variable
+le = LabelEncoder()
+y_encoded = le.fit_transform(y)
+class_names = le.classes_
+
+# Split the data into training and testing sets
+X_train, X_test, y_train, y_test = train_test_split(X, y_encoded, test_size=0.3, random_state=42)
+
+# Standardize the features
+scaler = StandardScaler()
+X_train_scaled = scaler.fit_transform(X_train)
+X_test_scaled = scaler.transform(X_test)
+
+# ----------------- Step 3: Experiment with different K values -----------------
+k_values = range(1, 21)
+accuracy_scores = []
+for k in k_values:
+    knn = KNeighborsClassifier(n_neighbors=k)
+    knn.fit(X_train_scaled, y_train)
+    y_pred = knn.predict(X_test_scaled)
+    accuracy_scores.append(accuracy_score(y_test, y_pred))
+
+# Plot K vs. Accuracy
+plt.figure(figsize=(12, 6))
+plt.plot(k_values, accuracy_scores, marker='o', linestyle='--')
+plt.title('Accuracy vs. K-value')
+plt.xlabel('K-value (Number of Neighbors)')
+plt.ylabel('Accuracy')
+plt.grid(True)
+plt.xticks(k_values)
+plt.savefig('k_vs_accuracy.png')
+
+# ----------------- Step 4: Evaluate with optimal K and Confusion Matrix -----------------
+# Find the optimal K
+optimal_k = k_values[np.argmax(accuracy_scores)]
+print(f"\nOptimal K-value: {optimal_k}")
+
+# Train and evaluate the final model with optimal K
+knn_optimal = KNeighborsClassifier(n_neighbors=optimal_k)
+knn_optimal.fit(X_train_scaled, y_train)
+y_pred_optimal = knn_optimal.predict(X_test_scaled)
+accuracy_optimal = accuracy_score(y_test, y_pred_optimal)
+print(f"Accuracy with optimal K ({optimal_k}): {accuracy_optimal:.4f}")
+
+# Plot the Confusion Matrix
+cm = confusion_matrix(y_test, y_pred_optimal)
+plt.figure(figsize=(8, 6))
+sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', xticklabels=class_names, yticklabels=class_names)
+plt.title(f'Confusion Matrix (Optimal K={optimal_k})')
+plt.ylabel('Actual Species')
+plt.xlabel('Predicted Species')
+plt.savefig('confusion_matrix_knn.png')
+
+# ----------------- Step 5: Visualize decision boundaries -----------------
+# Use PCA to reduce dimensionality to 2 features for visualization
+pca = PCA(n_components=2)
+X_train_pca = pca.fit_transform(X_train_scaled)
+X_test_pca = pca.transform(X_test_scaled)
+
+# Train a KNN model on the reduced data
+knn_pca = KNeighborsClassifier(n_neighbors=optimal_k)
+knn_pca.fit(X_train_pca, y_train)
+
+# Create a mesh grid for plotting the decision boundaries
+x_min, x_max = X_test_pca[:, 0].min() - 1, X_test_pca[:, 0].max() + 1
+y_min, y_max = X_test_pca[:, 1].min() - 1, X_test_pca[:, 1].max() + 1
+xx, yy = np.meshgrid(np.arange(x_min, x_max, 0.02), np.arange(y_min, y_max, 0.02))
+
+# Predict the class for each point in the mesh grid
+Z = knn_pca.predict(np.c_[xx.ravel(), yy.ravel()])
+Z = Z.reshape(xx.shape)
+
+# Plot the decision boundaries and the data points
+plt.figure(figsize=(10, 8))
+plt.contourf(xx, yy, Z, alpha=0.3, cmap=plt.cm.coolwarm)
+sns.scatterplot(x=X_test_pca[:, 0], y=X_test_pca[:, 1], hue=le.inverse_transform(y_test),
+                palette='viridis', s=50, edgecolor='k')
+plt.title(f'KNN Decision Boundaries (K={optimal_k}, PCA-Reduced Data)')
+plt.xlabel('Principal Component 1')
+plt.ylabel('Principal Component 2')
+plt.legend(title='Species')
+plt.savefig('knn_decision_boundaries.png')
